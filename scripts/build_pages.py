@@ -45,6 +45,12 @@ def url_quote(path):
     return urllib.parse.quote(path, safe='/')
 
 
+def public_url(path):
+    """v1.16.47: the public address of a page = file name WITHOUT .html. Cloudflare (wrangler assets, html_handling auto)
+    redirects /X.html -> /X, so canonical, og:url, JSON-LD and the sitemap must name /X, or Google sees a canonical that redirects."""
+    return url_quote(path[:-5] if path.endswith('.html') else path)
+
+
 def hero_src(h):
     return h.get('src') or (h.get('sleeve') and f'{h["sleeve"]}.{h["ext"]}') or f'{h["base"]}.{h["ext"]}'
 
@@ -240,7 +246,7 @@ def redirect_stub(d, r):
     """Tiny static redirect page (meta refresh + canonical, noindex; not in the sitemap: it has no screens, rule 6a keeps the address alive)."""
     to = url_quote(r['to'])
     return ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Moved | CDRA</title>\n<meta name="robots" content="noindex">\n'
-            f'<meta http-equiv="refresh" content="0; url={to}">\n<link rel="canonical" href="{d["base_url"] + to}">\n</head>\n'
+            f'<meta http-equiv="refresh" content="0; url={to}">\n<link rel="canonical" href="{d["base_url"] + public_url(r["to"])}">\n</head>\n'
             f'<body>\n<p>This page moved to <a href="{to}">{esc(r["what"])}, {r["streams"]} streams award</a>.</p>\n</body>\n</html>\n')
 
 
@@ -486,7 +492,7 @@ def page_specs(d):
         specs[a['file']] = dict(
             TITLE=title,
             DESC=f"CDRA award: {tr['name']} by {tr['artist']} reached {a['streams']} all-time streams." + OWN_NOTE_DESC,
-            URL=base + url_quote(a['file']), NUM=a['streams'], DATE=a['date'], CODE=a.get('code', ''), DED_TRACK=tr['name'], TIER=a['tier'], hero=h, current=a['file'],
+            URL=base + public_url(a['file']), NUM=a['streams'], DATE=a['date'], CODE=a.get('code', ''), DED_TRACK=tr['name'], TIER=a['tier'], hero=h, current=a['file'],
             og=f"{d['og_dir']}/og-{a['file'][:-5]}.png",
             group1=[('p', 't-label', f"{a['level']} award for the track"), ('h1', 't-display', tr['name']), ('p', 't-title', tr['artist'])],
             facts=[(dt, a['date'] if dd is None else dd, lt) for dt, dd, lt in track_facts]
@@ -500,7 +506,7 @@ def page_specs(d):
         atitle = f"{tr['album']} by {tr['artist']}: {alb['streams']} streams award | CDRA"
         adesc = f"CDRA award: the album {tr['album']} by {tr['artist']} reached {alb['streams']} all-time streams." + OWN_NOTE_DESC
         specs[alb['file']] = dict(
-            TITLE=atitle, DESC=adesc, URL=base + url_quote(alb['file']), NUM=alb['streams'], DATE=alb['date'], CODE=alb.get('code', ''), DED_TRACK=tr['album'], TIER=alb['tier'],
+            TITLE=atitle, DESC=adesc, URL=base + public_url(alb['file']), NUM=alb['streams'], DATE=alb['date'], CODE=alb.get('code', ''), DED_TRACK=tr['album'], TIER=alb['tier'],
             hero=d['heroes'][alb['hero']], current=None, og=f"{d['og_dir']}/og-{alb['file'][:-5]}.png",
             group1=[('p', 't-label', f"{alb['level']} award for the album"), ('h1', 't-display', tr['album']), ('p', 't-title', tr['artist'])],
             facts=[('Award for', tr['artist'], False), ('Date', alb['date'], True), ('Label', tr['label'], True)] + ([('Award code', alb['code'], True)] if alb.get('code') else [])
@@ -510,7 +516,7 @@ def page_specs(d):
     specs[s['file']] = dict(
         TITLE=f"{tr['artist']}: {s['streams']} streams award | CDRA",
         DESC=f"CDRA award: {tr['artist']} reached {s['streams']} all-time streams." + OWN_NOTE_DESC,
-        URL=base + url_quote(s['file']), NUM=s['streams'], DATE=s['date'], CODE=s.get('code', ''), DED_TRACK=None, TIER=s.get('tier') or '', hero=d['heroes'][s['hero']], current=None,
+        URL=base + public_url(s['file']), NUM=s['streams'], DATE=s['date'], CODE=s.get('code', ''), DED_TRACK=None, TIER=s.get('tier') or '', hero=d['heroes'][s['hero']], current=None,
         og=f"{d['og_dir']}/og-{s['file'][:-5]}.png",
         group1=[('p', 't-label', f"{s['level']} award for the artist" if s.get('level') else 'Award for'), ('h1', 't-display', tr['artist'])],
         facts=[('Date', s['date'], True)] + ([('Award code', s['code'], True)] if s.get('code') else [])
@@ -524,13 +530,13 @@ def page_specs(d):
     # v1.11.0: the award-standards page: own body (src/standards.html), head from the shared template, no hero
     st = d['standards']
     specs[st['file']] = dict(
-        TITLE=st['title'], DESC=st['desc'], URL=base + url_quote(st['file']), NUM='', DATE='', CODE='', DED_TRACK=None, TIER='', hero=None, current=None,
+        TITLE=st['title'], DESC=st['desc'], URL=base + public_url(st['file']), NUM='', DATE='', CODE='', DED_TRACK=None, TIER='', hero=None, current=None,
         og=f"{d['og_dir']}/og-{st['file'][:-5]}.png", group1=[], facts=[], award_label=None,
         about_track=False, is_home=False, no_about=True, body=STANDARDS)
     # v1.14.21 (owner): the award registry page: every award with its code; own body (src/registry.html)
     rg = d['registry']
     specs[rg['file']] = dict(
-        TITLE=rg['title'], DESC=rg['desc'], URL=base + url_quote(rg['file']), NUM='', DATE='', CODE='', DED_TRACK=None, TIER='', hero=None, current=None,
+        TITLE=rg['title'], DESC=rg['desc'], URL=base + public_url(rg['file']), NUM='', DATE='', CODE='', DED_TRACK=None, TIER='', hero=None, current=None,
         og=f"{d['og_dir']}/og-{rg['file'][:-5]}.png", group1=[], facts=[], award_label=None,
         about_track=False, is_home=False, no_about=True, body=REGISTRY)
     return specs

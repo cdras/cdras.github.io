@@ -84,7 +84,7 @@ def build_sitemap(date=None):
             old[loc] = lm
     out = ['<?xml version="1.0" encoding="UTF-8"?>',
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">']
-    pages = [('index.html', BASE_URL)] + [(p.name, BASE_URL + urllib.parse.quote(p.name)) for p in site_pages() if p.name != 'index.html']
+    pages = [('index.html', BASE_URL)] + [(p.name, BASE_URL + build_pages.public_url(p.name)) for p in site_pages() if p.name != 'index.html']
     for fname, loc in pages:
         t = (ROOT / fname).read_text(encoding='utf-8')
         imgs = []
@@ -181,7 +181,7 @@ def check(version):
 
     sm = SITEMAP.read_text(encoding='utf-8') if SITEMAP.exists() else ''
     for p in pages:
-        loc = BASE_URL if p.name == 'index.html' else BASE_URL + urllib.parse.quote(p.name)
+        loc = BASE_URL if p.name == 'index.html' else BASE_URL + build_pages.public_url(p.name)
         if f'<loc>{loc}</loc>' not in sm: errs.append(f'sitemap.xml: missing {loc} (run: python scripts/release.py sitemap)')
     if not (ROOT / 'robots.txt').exists(): errs.append('robots.txt missing')
 
