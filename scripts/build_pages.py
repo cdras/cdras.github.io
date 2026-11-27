@@ -243,9 +243,9 @@ def redirects(d):
 
 
 def redirect_stub(d, r):
-    """Tiny static redirect page (meta refresh + canonical, noindex; not in the sitemap: it has no screens, rule 6a keeps the address alive)."""
+    """Tiny static redirect page (meta refresh + canonical, no noindex: noindex with a canonical sends Google conflicting signals; not in the sitemap: it has no screens, rule 6a keeps the address alive)."""
     to = url_quote(r['to'])
-    return ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Moved | CDRA</title>\n<meta name="robots" content="noindex">\n'
+    return ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Moved | CDRA</title>\n'
             f'<meta http-equiv="refresh" content="0; url={to}">\n<link rel="canonical" href="{d["base_url"] + public_url(r["to"])}">\n</head>\n'
             f'<body>\n<p>This page moved to <a href="{to}">{esc(r["what"])}, {r["streams"]} streams award</a>.</p>\n</body>\n</html>\n')
 
