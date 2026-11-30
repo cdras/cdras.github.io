@@ -71,6 +71,36 @@ def sync(version):
         if t != o:
             p.write_text(t, encoding='utf-8', newline='\n'); n += 1
     print(f'sync: version {version} written to {len(versioned_pages())} pages ({n} changed)')
+    build_redirects()   # after the pages: redirect pages may have changed
+
+
+REDIRECTS = ROOT / '_redirects'
+
+
+def redirects_text():
+    """_redirects (v1.16.48): the host answers /X.html with a temporary redirect, these rules answer with a permanent one (301).
+    A redirect page (meta refresh) is sent straight to its target, from both of its addresses. Generated, never edited by hand."""
+    rules = []
+    for p in sorted(ROOT.glob('*.html'), key=lambda q: q.name) + sorted((ROOT / 'embed').glob('*.html'), key=lambda q: q.name):
+        rel = p.relative_to(ROOT).as_posix()
+        if p.name == '404.html' or p.name.startswith('google'): continue
+        if rel == 'index.html':
+            rules.append(('/index.html', '/')); continue
+        m = re.search(r'<meta http-equiv="refresh" content="0;\s*url=([^"]+)"', p.read_text(encoding='utf-8'))
+        if m:
+            target = '/' + m.group(1).lstrip('/')
+            if target.endswith('.html'): target = target[:-5]
+            rules.append(('/' + build_pages.public_url(rel), target))
+        else:
+            target = '/' + build_pages.public_url(rel)
+        rules.append(('/' + build_pages.url_quote(rel), target))
+    return ''.join(f'{a} {b} 301\n' for a, b in rules)
+
+
+def build_redirects():
+    text = redirects_text()
+    REDIRECTS.write_text(text, encoding='utf-8', newline='\n')
+    print(f'_redirects: {text.count(chr(10))} permanent rules')
 
 
 def build_sitemap(date=None):
@@ -98,7 +128,7 @@ def build_sitemap(date=None):
         out.append('  </url>')
     out.append('</urlset>')
     SITEMAP.write_text('\n'.join(out) + '\n', encoding='utf-8', newline='\n')
-    (ROOT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\n\nSitemap: {BASE_URL}sitemap.xml\n', encoding='utf-8', newline='\n')
+    (ROOT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\n\nSitemap: {BASE_URL}sitemap.xml\n', encoding='utf-8', newline='\n')
     print(f'sitemap: {len(pages)} URLs + robots.txt')
 
 
@@ -177,7 +207,14 @@ def check(version):
         if not m or m.group(1) != version: errs.append(f'{n}: meta cdra-version is {m.group(1) if m else None}, VERSION is {version}')
         if 'href="../css/embed.css"' not in t: errs.append(f'{n}: ../css/embed.css is not linked')
         for tag in re.findall(r'<(?:img|link)\b[^>]*>', t):
-            if 'rel="canonical"' not in tag and re.search(r'(?:src|href)="(?:https?:)?//(?!settwor\.github\.io/)', tag): errs.append(f'{n}: external resource not allowed in a widget: {tag[:80]}')
+            if 'rel="canonical"' not in tag and re.search(r'(?:src|href)="(?:https?:)?//(?!settwor\.com\.pl/|settwor\.github\.io/)', tag): errs.append(f'{n}: external resource not allowed in a widget: {tag[:80]}')
+
+    # v1.16.48: no local .html link in any page, permanent redirects up to date
+    for q in sorted(ROOT.glob('*.html')) + sorted((ROOT / 'embed').glob('*.html')):
+        t = q.read_text(encoding='utf-8')
+        if build_pages.clean_links(t) != t: errs.append(f'{q.relative_to(ROOT).as_posix()}: local link with .html (use the address without it)')
+    if not REDIRECTS.exists() or REDIRECTS.read_text(encoding='utf-8') != redirects_text():
+        errs.append('_redirects is missing or out of date (run: python scripts/release.py sync)')
 
     sm = SITEMAP.read_text(encoding='utf-8') if SITEMAP.exists() else ''
     for p in pages:

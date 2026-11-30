@@ -51,6 +51,19 @@ def public_url(path):
     return url_quote(path[:-5] if path.endswith('.html') else path)
 
 
+# v1.16.48: local links without .html. The host redirects every /X.html to /X, so no page may link to the .html address.
+_LOCAL_HREF = re.compile(r'(<(?:a|link)\b[^>]*?\bhref=")(?!https?:|//|mailto:)([^"#?]*?)\.html((?:[#?][^"]*)?")')
+
+
+def clean_links(text):
+    def sub(m):
+        path = m.group(2)
+        if path == 'index': path = './'
+        elif path.endswith('/index'): path = path[:-5]
+        return m.group(1) + path + m.group(3)
+    return _LOCAL_HREF.sub(sub, text)
+
+
 def hero_src(h):
     return h.get('src') or (h.get('sleeve') and f'{h["sleeve"]}.{h["ext"]}') or f'{h["base"]}.{h["ext"]}'
 
@@ -244,7 +257,7 @@ def redirects(d):
 
 def redirect_stub(d, r):
     """Tiny static redirect page (meta refresh + canonical, no noindex: noindex with a canonical sends Google conflicting signals; not in the sitemap: it has no screens, rule 6a keeps the address alive)."""
-    to = url_quote(r['to'])
+    to = public_url(r['to'])
     return ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Moved | CDRA</title>\n'
             f'<meta http-equiv="refresh" content="0; url={to}">\n<link rel="canonical" href="{d["base_url"] + public_url(r["to"])}">\n</head>\n'
             f'<body>\n<p>This page moved to <a href="{to}">{esc(r["what"])}, {r["streams"]} streams award</a>.</p>\n</body>\n</html>\n')
@@ -707,7 +720,7 @@ def embed_iframe(d, fname, spec, theme, sizes):
     h = sizes.get(fname, EMBED_H_DEFAULT)
     name = spec['group1'][1][2]
     title = f"CDRA Award: {name}, {spec['NUM']} streams"
-    src = d['base_url'] + EMBED_DIR + '/' + url_quote(embed_name(fname, theme))
+    src = d['base_url'] + EMBED_DIR + '/' + public_url(embed_name(fname, theme))
     return (f'<iframe src="{src}" title="{esc(title)}" loading="lazy" '
             f'style="display:block;width:100%;max-width:{EMBED_W}px;height:auto;aspect-ratio:{EMBED_W}/{h};border:0;color-scheme:{theme}"></iframe>')
 
@@ -774,7 +787,7 @@ def embed_files(d, version):
             for theme in EMBED_THEMES:
                 files[f'{EMBED_DIR}/{embed_name(r["file"], theme)}'] = render_embed(specs[r['to']], d, version, theme)
     files['EMBED.html'] = render_embed_guide(d, version)
-    return files
+    return {rel: clean_links(text) for rel, text in files.items()}
 
 
 def build(check=False):
@@ -803,7 +816,7 @@ def build(check=False):
                 bad.append(f'{oq.name} (picture of a replaced award: remove)')
                 if not check: oq.unlink()
     for fname, spec in page_specs(d).items():
-        text = render(template, spec, d, version)
+        text = clean_links(render(template, spec, d, version))
         p = ROOT / fname
         cur = p.read_text(encoding='utf-8') if p.exists() else None
         if cur != text:

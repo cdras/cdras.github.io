@@ -10,3 +10,9 @@ AGENTS.md
 tools
 docs
 *.zip
+# Sources and tools, not pages of the site (v1.16.48: /src/page was public)
+src
+scripts
+dist
+_config.yml
+_includes
